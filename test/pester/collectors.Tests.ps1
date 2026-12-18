@@ -85,7 +85,16 @@ BeforeAll {
     $script:MutatingStaticCalls = '::(Delete|WriteAll\w*|AppendAll\w*|Move|Copy|Replace|SetValue|DeleteValue|DeleteSubKey\w*|CreateSubKey|SetEnvironmentVariable|SetAttributes|CreateDirectory)\b'
     $script:MutatingLiterals = @('install', 'uninstall', 'upgrade', 'push', 'pull', 'clone', 'checkout', 'commit', 'reset', 'clean', 'fetch')
 
-    # Functions defined by any collector script (mainly _common.ps1, which every collector dot-sources). Their\n    # bodies are scanned as part of their own file, so calling them is allowed.\n    $script:SharedFunctions = @()\n    foreach ($f in (Get-ChildItem -LiteralPath $script:CollectorDir -Filter '*.ps1' -File)) {\n        $tk = $null; $er = $null\n        $ast0 = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tk, [ref]$er)\n        $script:SharedFunctions += @($ast0.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name })\n    }\n\n    function Get-ScriptAnalysis {
+    # Functions defined by any collector script (mainly _common.ps1, which every collector dot-sources). Their
+    # bodies are scanned as part of their own file, so calling them is allowed.
+    $script:SharedFunctions = @()
+    foreach ($f in (Get-ChildItem -LiteralPath $script:CollectorDir -Filter '*.ps1' -File)) {
+        $tk = $null; $er = $null
+        $ast0 = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tk, [ref]$er)
+        $script:SharedFunctions += @($ast0.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name })
+    }
+
+    function Get-ScriptAnalysis {
         param([string]$Text)
         $tokens = $null; $errs = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$tokens, [ref]$errs)

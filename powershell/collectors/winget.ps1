@@ -57,6 +57,7 @@ try {
     $availEnd = $srcCol
 
     $items = @()
+    $seenIds = @{}
     for ($i = $headerIdx + 2; $i -lt $lines.Count; $i++) {
         $row = $lines[$i]
         if ($row.Trim() -eq '') { break }   # first blank line ends the main table
@@ -70,6 +71,12 @@ try {
 
         if ($id -notmatch '^\S+$' -or $src -notin @('winget', 'msstore')) { continue }
 
+        # winget can list one package id twice (for example two side-by-side installs). Keep the first.
+        if ($seenIds.ContainsKey($id.ToLowerInvariant())) {
+            Write-CollectorWarning "Duplicate winget id '$id' ($name) skipped."
+            continue
+        }
+        $seenIds[$id.ToLowerInvariant()] = $true
         $items += ConvertTo-MigrationItem -Kind 'package' -Category 'Packages' -Name $name -Source 'winget' -Key $id.ToLowerInvariant() `
             -InstalledVersion $ver -AvailableVersion $avail `
             -Details ([ordered]@{ packageId = $id; wingetSource = $src })

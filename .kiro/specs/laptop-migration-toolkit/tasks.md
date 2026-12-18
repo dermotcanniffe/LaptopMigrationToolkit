@@ -61,7 +61,7 @@ Build the Toolkit in TypeScript on Node.js with PowerShell Collectors and Restor
   - [x] 4.5 Write Git, peripheral, and secrets Collectors
     - Repository state (remote, branch, dirty, unpushed, stashes), USB and Bluetooth devices with vendor and product identifiers, and Secret locations (SSH keys, token files)
     - _Requirements: 1.5, 6.1, 7.1, 8.1_
-  - [ ]* 4.6 Write Pester tests for Collectors
+  - [x]* 4.6 Write Pester tests for Collectors
     - Check output shape against the schema and statically scan for mutating cmdlets
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.6, 8.1_
 
