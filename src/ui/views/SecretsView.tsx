@@ -7,10 +7,17 @@ interface ExportResult {
   skipped: string[];
 }
 
+interface PayloadResult {
+  path: string;
+  copied: { itemId: string; name: string; target: string }[];
+  skipped: { itemId: string; name: string; reason: string }[];
+}
+
 export function SecretsView({ inv, act }: { inv: Inventory; act: Act }): JSX.Element {
   const [destination, setDestination] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [payloadDest, setPayloadDest] = useState('');
   const refs = inv.items.flatMap((r) => (r.item.secretRef ? [{ id: r.item.id, ref: r.item.secretRef }] : []));
   const mismatch = confirm !== '' && confirm !== passphrase;
   const ready = destination.trim() !== '' && passphrase !== '' && passphrase === confirm;
@@ -43,6 +50,29 @@ export function SecretsView({ inv, act }: { inv: Inventory; act: Act }): JSX.Ele
             </tbody>
           </table>
         )}
+      </section>
+
+      <section aria-labelledby="payload-export">
+        <h3 id="payload-export">Export payload files</h3>
+        <p>Copies the settings, fonts, hosts file and registry keys that the plan restores into a folder you choose. Secrets are not included. Secrets go in the encrypted bundle.</p>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act('Export payload files', async () => {
+              const r = await api<PayloadResult>('POST', '/api/payload/export', { destinationPath: payloadDest.trim() });
+              return `Copied ${r.copied.length} item(s) to ${r.path}.${r.skipped.length ? ` Skipped: ${r.skipped.map((s) => `${s.name} (${s.reason})`).join('; ')}.` : ''}`;
+            });
+          }}
+        >
+          <label>
+            Destination folder (absolute path)
+            <input value={payloadDest} onChange={(e) => setPayloadDest(e.target.value)} placeholder="E:\migration\payload" />
+          </label>
+          <button type="submit" disabled={payloadDest.trim() === ''}>
+            Export payload files
+          </button>
+        </form>
       </section>
 
       <section aria-labelledby="sec-export">

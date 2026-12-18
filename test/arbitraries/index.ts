@@ -22,7 +22,8 @@ import {
 } from '../../src/core/types.js';
 
 const text = fc.string({ maxLength: 20 });
-const word = fc.stringMatching(/^[A-Za-z0-9._-]{1,12}$/);
+// __proto__ is excluded: as an object key it is dropped by JSON parsing round-trips, which is not what these tests probe.
+const word = fc.stringMatching(/^[A-Za-z0-9._-]{1,12}$/).filter((w) => w !== '__proto__');
 const isoDate = fc
   .date({ min: new Date('2000-01-01T00:00:00Z'), max: new Date('2100-01-01T00:00:00Z'), noInvalidDate: true })
   .map((d) => d.toISOString());

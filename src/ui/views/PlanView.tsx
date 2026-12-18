@@ -13,6 +13,9 @@ export function PlanView({ inv, act, busy }: Props): JSX.Element {
   const [allowAdmin, setAllowAdmin] = useState(false);
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState('');
+  const [payloadPath, setPayloadPath] = useState('');
+  const [bundlePath, setBundlePath] = useState('');
+  const [passphrase, setPassphrase] = useState('');
 
   if (!inv) return <p>No Manifest is loaded. Run an audit, or load a saved Manifest, to begin.</p>;
 
@@ -40,7 +43,13 @@ export function PlanView({ inv, act, busy }: Props): JSX.Element {
     setRunning(true);
     void act(dryRun ? 'Dry run' : 'Run plan', async () => {
       try {
-        const r = await api<{ state: RunState; paused: boolean }>('POST', '/api/restore', { dryRun, allowAdmin });
+        const r = await api<{ state: RunState; paused: boolean }>('POST', '/api/restore', {
+          dryRun,
+          allowAdmin,
+          ...(payloadPath.trim() ? { payloadPath: payloadPath.trim() } : {}),
+          ...(bundlePath.trim() && passphrase ? { bundlePath: bundlePath.trim(), passphrase } : {}),
+        });
+        if (!dryRun) setPassphrase('');
         setRun(r.state);
         const counts = Object.values(r.state.steps).reduce<Record<string, number>>((acc, s) => {
           acc[s] = (acc[s] ?? 0) + 1;
@@ -81,6 +90,22 @@ export function PlanView({ inv, act, busy }: Props): JSX.Element {
           Pause
         </button>
       </div>
+      <fieldset>
+        <legend>Files for the restore</legend>
+        <p>Point these at the payload folder and Secret Bundle you exported from the old laptop. The bundle is opened only for a real run, and the decrypted copy is deleted afterwards.</p>
+        <label>
+          Payload folder (absolute path)
+          <input value={payloadPath} onChange={(e) => setPayloadPath(e.target.value)} placeholder="E:\migration\payload" />
+        </label>
+        <label>
+          Secret Bundle file (absolute path)
+          <input value={bundlePath} onChange={(e) => setBundlePath(e.target.value)} placeholder="E:\migration\secrets.lmtsb" />
+        </label>
+        <label>
+          Secret Bundle passphrase
+          <input type="password" autoComplete="off" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} />
+        </label>
+      </fieldset>
       {adminSteps.length > 0 && (
         <fieldset>
           <legend>Administrator rights</legend>

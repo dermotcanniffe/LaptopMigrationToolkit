@@ -8,11 +8,20 @@ import {
   type RunState,
 } from '../runner/restoreEngine.js';
 
+/** Per-run inputs that override the runner's defaults. */
+export interface RestoreRunExtras {
+  /** Folder with payload files for this run. */
+  payloadRoot?: string;
+  /** Decrypted Secret Bundle entries (JSON). The caller deletes the file after the run. */
+  secretPayloadPath?: string;
+}
+
 /** Runs a Plan. Injectable so routes can be tested without PowerShell. */
 export type RestoreRunner = (
   plan: Plan,
   state: RunState,
   opts: RestoreRunOptions,
+  extras?: RestoreRunExtras,
 ) => Promise<RunState>;
 
 export interface EngineRunnerConfig {
@@ -28,10 +37,11 @@ export interface EngineRunnerConfig {
 
 /** Default runner: the Restore Engine with the real PowerShell step executor. */
 export function createEngineRunner(cfg: EngineRunnerConfig): RestoreRunner {
-  return (plan, state, opts) => {
+  return (plan, state, opts, extras = {}) => {
     const stepExec = createPowerShellStepExec({
       restorersDir: join(cfg.root, 'powershell', 'restorers'),
-      payloadRoot: cfg.payloadRoot,
+      payloadRoot: extras.payloadRoot ?? cfg.payloadRoot,
+      ...(extras.secretPayloadPath ? { secretPayloadPath: extras.secretPayloadPath } : {}),
       ...(cfg.exec ? { run: cfg.exec } : {}),
     });
     return runPlan(plan, state, stepExec, {

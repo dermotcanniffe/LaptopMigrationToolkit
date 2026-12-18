@@ -61,6 +61,15 @@ function versionSuffix(item: MigrationItem, policy: string, sep: string): string
   return policy === 'same' && item.installedVersion ? `${sep}${item.installedVersion}` : '';
 }
 
+/** Makes one payload path segment safe: no separators, reserved characters, or dot-only names. */
+export function payloadSegment(text: string): string {
+  const cleaned = [...text]
+    .map((ch) => (ch.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(ch) ? '_' : ch))
+    .join('')
+    .replace(/[. ]+$/, '');
+  return cleaned === '' ? '_' : cleaned;
+}
+
 function commandFor(item: MigrationItem, disposition: Disposition, policy: string): string {
   const id = str(item, 'packageId') ?? item.name;
   if (disposition === 'ReinstallFresh') {
@@ -82,7 +91,7 @@ function commandFor(item: MigrationItem, disposition: Disposition, policy: strin
         return `winget install --name ${q(item.name)}${same}`;
     }
   }
-  const payload = `<bundle>\\${item.kind}\\${item.name}`;
+  const payload = `<bundle>\\${payloadSegment(item.kind)}\\${payloadSegment(item.name)}`;
   const path = str(item, 'path');
   switch (item.kind) {
     case 'wifi':

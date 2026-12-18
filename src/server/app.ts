@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ import {
 import { countsByCategory, countsByDisposition } from '../core/itemView.js';
 import { ManifestError, ManifestVersionError, parse, serialize } from '../core/manifest.js';
 import { buildPlan, DEFAULT_PLAN_RULES, type Plan } from '../core/plan.js';
-import { sealBundle, stripSecretValues, writeBundle } from '../core/secrets.js';
+import { BundleAuthError, openBundle, sealBundle, stripSecretValues, writeBundle } from '../core/secrets.js';
 import {
   CoverageDecisionSchema,
   CURRENT_SCHEMA_VERSION,
@@ -38,6 +39,7 @@ import { runCollectors, toCollectorReport, type CollectorDef } from '../runner/c
 import { execPowerShell, type ProcessExec } from '../runner/process.js';
 import { defaultCollectors } from './collectors.js';
 import { RunLogger } from './logger.js';
+import { exportPayload } from './payload.js';
 import { detectPlatform, type PlatformStatus } from './platform.js';
 import { createEngineRunner, type RestoreRunner } from './restoreAdapter.js';
 import { newRunState, type RunState } from '../runner/restoreEngine.js';
@@ -67,6 +69,8 @@ export interface ServerOptions {
   restoreRunner?: RestoreRunner;
   /** Folder with decrypted payload files for Migrate steps. Defaults to <cwd>/payload. */
   payloadRoot?: string;
+  /** Folder for run state, restore log, backups and the temporary decrypted secret file. Defaults to <cwd>/data. */
+  dataDir?: string;
 }
 
 function findRoot(): string {
@@ -92,8 +96,17 @@ const ExportBody = z.object({
   passphrase: z.string().min(1),
 });
 const RestoreBody = z
-  .object({ dryRun: z.boolean().default(true), allowAdmin: z.boolean().default(false) })
+  .object({
+    dryRun: z.boolean().default(true),
+    allowAdmin: z.boolean().default(false),
+    /** Folder with payload files for this run. Defaults to the server's payload folder. */
+    payloadPath: z.string().min(1).optional(),
+    /** Secret Bundle to decrypt for a real run, and its passphrase. */
+    bundlePath: z.string().min(1).optional(),
+    passphrase: z.string().min(1).optional(),
+  })
   .default({});
+const PayloadBody = z.object({ destinationPath: z.string().min(1) });
 const VerifyBody = z
   .object({ checklist: z.record(z.string(), z.boolean()).default({}) })
   .default({});
@@ -114,12 +127,13 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
   const exec = options.exec ?? execPowerShell;
   const now = options.now ?? ((): Date => new Date());
   const readSecret = options.readSecret ?? defaultReadSecret;
+  const dataDir = options.dataDir ?? join(process.cwd(), 'data');
   const restoreRunner =
     options.restoreRunner ??
     createEngineRunner({
       root,
       payloadRoot: options.payloadRoot ?? join(process.cwd(), 'payload'),
-      dataDir: join(process.cwd(), 'data'),
+      dataDir,
       exec,
       secrets: () => logger.secretValues(),
     });
@@ -425,20 +439,68 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     if (!body.dryRun && adminSteps.length > 0 && !body.allowAdmin) {
       throw httpError(409, 'Some steps need administrator rights. Confirm with allowAdmin to run them.', { adminSteps });
     }
+    if (body.payloadPath && !isAbsolute(body.payloadPath)) throw httpError(400, 'payloadPath must be an absolute path.');
+    if (body.bundlePath && !isAbsolute(body.bundlePath)) throw httpError(400, 'bundlePath must be an absolute path.');
+    if (body.bundlePath && !body.passphrase) throw httpError(400, 'A passphrase is required to open the Secret Bundle.');
+    const needsSecrets = plan.steps.some((s) => s.command.startsWith('Restore-Secret '));
+    if (!body.dryRun && needsSecrets && !body.bundlePath) {
+      throw httpError(409, 'The plan restores secrets. Provide the Secret Bundle path and its passphrase.');
+    }
+
+    // Decrypt only for a real run. The decrypted file exists only while the run is in progress.
+    let secretPayloadPath: string | undefined;
+    if (!body.dryRun && body.bundlePath && body.passphrase) {
+      logger.addSecrets([body.passphrase]);
+      let entries: SecretEntry[];
+      try {
+        entries = openBundle(new Uint8Array(readFileSync(body.bundlePath)), body.passphrase);
+      } catch (e) {
+        if (e instanceof BundleAuthError) throw httpError(400, e.message);
+        throw httpError(400, `Cannot read the Secret Bundle: ${errMessage(e)}`);
+      }
+      logger.addSecrets(entries.map((e) => e.value));
+      mkdirSync(dataDir, { recursive: true });
+      secretPayloadPath = join(dataDir, `secret-payload-${randomBytes(8).toString('hex')}.json`);
+      writeFileSync(secretPayloadPath, JSON.stringify(entries), { encoding: 'utf8', mode: 0o600 });
+    }
+
     state.restoring = true;
     state.paused = false;
     logger.startRun(body.dryRun ? 'restore-dryrun' : 'restore', now());
     try {
-      state.runState = await restoreRunner(plan, state.runState ?? newRunState(plan), {
-        dryRun: body.dryRun,
-        pause: () => state.paused,
-        confirmAdmin: (steps) => (body.allowAdmin ? steps.map((s) => s.id) : []),
-      });
+      state.runState = await restoreRunner(
+        plan,
+        state.runState ?? newRunState(plan),
+        {
+          dryRun: body.dryRun,
+          pause: () => state.paused,
+          confirmAdmin: (steps) => (body.allowAdmin ? steps.map((s) => s.id) : []),
+        },
+        {
+          ...(body.payloadPath ? { payloadRoot: body.payloadPath } : {}),
+          ...(secretPayloadPath ? { secretPayloadPath } : {}),
+        },
+      );
       logger.log('info', `Restore ${body.dryRun ? 'dry run ' : ''}finished`);
       return { dryRun: body.dryRun, state: state.runState, paused: state.paused };
     } finally {
       state.restoring = false;
+      if (secretPayloadPath) rmSync(secretPayloadPath, { force: true });
     }
+  });
+
+  // ---- Payload export (source laptop): copies files that Migrate steps read ----
+  app.post('/api/payload/export', async (req) => {
+    const m = requireManifest();
+    const body = PayloadBody.parse(req.body);
+    if (!isAbsolute(body.destinationPath)) throw httpError(400, 'destinationPath must be an absolute path.');
+    const plan = ensurePlan(m);
+    const result = await exportPayload(plan, m.items, body.destinationPath);
+    logger.log(
+      'info',
+      `Payload export to ${body.destinationPath}: ${result.copied.length} copied, ${result.skipped.length} skipped`,
+    );
+    return { path: body.destinationPath, ...result };
   });
 
   app.post('/api/restore/pause', async () => {
