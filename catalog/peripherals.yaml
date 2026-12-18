@@ -1,0 +1,62 @@
+# Peripheral Catalog. Edit freely; no code changes needed.
+# Identifiers are lowercase 4-digit hex USB/Bluetooth vendor and product IDs.
+#
+# internalDevices: a peripheral matching ANY rule is an Internal Device (Skip). A rule matches when
+#   every field it sets matches: vendorId, productId (exact), namePattern (case-insensitive substring).
+# personalDevices: known Personal Peripherals with companion software and settings locations.
+#   productIds omitted or empty = every product of that vendor; namePattern narrows further.
+#   software[].packageId is a Chocolatey id; omit it and set url to leave a manual download.
+internalDevices:
+  - description: Intel Bluetooth radio
+    vendorId: "8087"
+  - description: Realtek built-in chipset device
+    vendorId: "0bda"
+    namePattern: realtek
+  - description: Built-in camera
+    namePattern: integrated camera
+  - description: Built-in camera
+    namePattern: built-in camera
+  - description: Built-in camera
+    namePattern: integrated webcam
+  - description: Touchpad
+    namePattern: touchpad
+  - description: Touchpad
+    namePattern: precision touch
+  - description: Bluetooth radio or adapter
+    namePattern: bluetooth radio
+  - description: Intel chipset device
+    namePattern: intel(r) wireless bluetooth
+
+personalDevices:
+  - id: logitech-keyboard-mouse
+    name: Logitech keyboards and mice
+    vendorId: "046d"
+    software:
+      - name: Logitech Options+
+        packageId: logi-options-plus
+        url: https://www.logitech.com/en-us/software/logi-options-plus.html
+    settings:
+      - path: "%APPDATA%\\logioptionsplus"
+        safeToCopy: false
+        note: Reconfigure in Options+ or sign in to restore cloud settings.
+  - id: kensington-trackball
+    name: Kensington trackballs (Expert Mouse, SlimBlade)
+    vendorId: "047d"
+    software:
+      - name: Kensington Works
+        url: https://www.kensington.com/software/kensingtonworks/
+    settings:
+      - path: "%APPDATA%\\Kensington"
+        safeToCopy: true
+        note: KensingtonWorks button mappings.
+  - id: 3dconnexion-spacemouse
+    name: 3Dconnexion SpaceMouse
+    vendorId: "256f"
+    software:
+      - name: 3Dconnexion Driver
+        packageId: 3dconnexion
+        url: https://3dconnexion.com/us/drivers-application/3dconnexion-software/
+    settings:
+      - path: "%APPDATA%\\3Dconnexion"
+        safeToCopy: true
+        note: Button and per-application configuration.

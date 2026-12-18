@@ -1,0 +1,149 @@
+# Settings Catalog. Maps installed applications to where they keep settings.
+# `match` is a case-insensitive regular expression tested against the installed application name.
+# Each location has either `path` (environment variables such as %APPDATA% are expanded by the
+# Collector side) or `registryKey`, plus `safeToCopy` and an optional `note`.
+# Add your own entries in catalog.user/ instead of editing this file.
+entries:
+  - app: Visual Studio Code
+    match: 'visual studio code|vscode'
+    locations:
+      - path: '%APPDATA%\Code\User\settings.json'
+        safeToCopy: true
+      - path: '%APPDATA%\Code\User\keybindings.json'
+        safeToCopy: true
+      - path: '%APPDATA%\Code\User\snippets'
+        safeToCopy: true
+        note: User snippets. Extensions are restored from the extension list instead.
+  - app: Git
+    match: '^git( version|$)|^git for windows'
+    locations:
+      - path: '%USERPROFILE%\.gitconfig'
+        safeToCopy: true
+        note: Check for machine-specific paths and credential helpers.
+      - path: '%USERPROFILE%\.config\git'
+        safeToCopy: true
+  - app: Windows Terminal
+    match: 'windows terminal'
+    locations:
+      - path: '%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'
+        safeToCopy: true
+      - path: '%LOCALAPPDATA%\Microsoft\Windows Terminal\settings.json'
+        safeToCopy: true
+        note: Unpackaged install location.
+  - app: PowerShell profile
+    match: 'powershell'
+    locations:
+      - path: '%USERPROFILE%\Documents\PowerShell\Microsoft.PowerShell_profile.ps1'
+        safeToCopy: true
+        note: Review for hard-coded paths and secrets before copying.
+      - path: '%USERPROFILE%\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1'
+        safeToCopy: true
+        note: Review for hard-coded paths and secrets before copying.
+  - app: Google Chrome
+    match: 'google chrome'
+    locations:
+      - path: '%LOCALAPPDATA%\Google\Chrome\User Data\Default\Bookmarks'
+        safeToCopy: true
+        note: Signing in to Chrome with a Google account syncs bookmarks more reliably.
+      - path: '%LOCALAPPDATA%\Google\Chrome\User Data\Default'
+        safeToCopy: false
+        note: Whole profile holds encrypted passwords and cookies tied to this Windows account. Use browser sync.
+  - app: Microsoft Edge
+    match: 'microsoft edge'
+    locations:
+      - path: '%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\Bookmarks'
+        safeToCopy: true
+        note: Signing in to Edge syncs bookmarks more reliably.
+      - path: '%LOCALAPPDATA%\Microsoft\Edge\User Data\Default'
+        safeToCopy: false
+        note: Whole profile holds encrypted passwords and cookies tied to this Windows account. Use browser sync.
+  - app: Mozilla Firefox
+    match: 'mozilla firefox|^firefox'
+    locations:
+      - path: '%APPDATA%\Mozilla\Firefox\Profiles'
+        safeToCopy: false
+        note: Profile contains logins and cache. Use Firefox Sync, or copy a profile by hand with Firefox closed.
+      - path: '%APPDATA%\Mozilla\Firefox\profiles.ini'
+        safeToCopy: false
+        note: Points at profile folders with machine-specific names.
+  - app: Slack
+    match: '^slack'
+    locations:
+      - path: '%APPDATA%\Slack'
+        safeToCopy: false
+        note: Holds cache and session tokens. Sign in again on the new device.
+  - app: Microsoft Teams
+    match: 'microsoft teams'
+    locations:
+      - path: '%APPDATA%\Microsoft\Teams'
+        safeToCopy: false
+        note: Holds cache and sign-in state. Sign in again on the new device.
+      - path: '%LOCALAPPDATA%\Packages\MSTeams_8wekyb3d8bbwe'
+        safeToCopy: false
+        note: New Teams stores state in the package folder. Sign in again.
+  - app: Postman
+    match: '^postman'
+    locations:
+      - path: '%APPDATA%\Postman'
+        safeToCopy: false
+        note: Contains cache and tokens. Sign in to sync collections, or export collections and environments by hand.
+  - app: Docker Desktop
+    match: 'docker desktop'
+    locations:
+      - path: '%APPDATA%\Docker\settings.json'
+        safeToCopy: true
+        note: Check WSL integration and resource limits suit the new device.
+      - path: '%USERPROFILE%\.docker\config.json'
+        safeToCopy: false
+        note: May contain registry credentials. Run docker login again.
+  - app: Notepad++
+    match: 'notepad\+\+'
+    locations:
+      - path: '%APPDATA%\Notepad++\config.xml'
+        safeToCopy: true
+      - path: '%APPDATA%\Notepad++\shortcuts.xml'
+        safeToCopy: true
+      - path: '%APPDATA%\Notepad++\themes'
+        safeToCopy: true
+      - path: '%APPDATA%\Notepad++\plugins'
+        safeToCopy: false
+        note: Plugins may need versions matching the new Notepad++. Reinstall through the Plugins Admin.
+  - app: 7-Zip
+    match: '^7-zip'
+    locations:
+      - registryKey: 'HKCU:\Software\7-Zip'
+        safeToCopy: true
+        note: File manager and compression preferences.
+  - app: WinSCP
+    match: '^winscp'
+    locations:
+      - registryKey: 'HKCU:\Software\Martin Prikryl\WinSCP 2'
+        safeToCopy: false
+        note: Saved sessions may hold stored passwords. Export sessions by hand and re-enter secrets.
+      - path: '%APPDATA%\WinSCP.ini'
+        safeToCopy: false
+        note: Used when WinSCP runs in INI mode. May hold stored passwords.
+  - app: PuTTY
+    match: 'putty'
+    locations:
+      - registryKey: 'HKCU:\Software\SimonTatham\PuTTY'
+        safeToCopy: true
+        note: Saved sessions and host keys. Private key files are separate and belong in the Secret Bundle.
+  - app: Obsidian
+    match: '^obsidian'
+    locations:
+      - path: '%APPDATA%\obsidian\obsidian.json'
+        safeToCopy: false
+        note: Lists vault paths on this device. Vault contents live in their own folders, so check they are covered by Git or Google Drive.
+  - app: Microsoft Office
+    match: 'microsoft (office|365)|office 16'
+    locations:
+      - path: '%APPDATA%\Microsoft\Templates'
+        safeToCopy: true
+        note: Custom Word, Excel and PowerPoint templates, including Normal.dotm.
+      - path: '%APPDATA%\Microsoft\Office\Recent'
+        safeToCopy: false
+        note: Recent file links. Not worth copying.
+      - path: '%APPDATA%\Microsoft\Word\STARTUP'
+        safeToCopy: true
+        note: Word startup add-ins and macros.

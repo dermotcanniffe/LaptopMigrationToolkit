@@ -1,0 +1,38 @@
+# Classifier rules. Kinds are matched exactly; patterns are case-insensitive substrings.
+# Evaluation order in the Classifier:
+#   1. OS-protected secret, or settingsSafe=false -> Manual
+#   2. Internal device, skip kind, or cache/temp   -> Skip
+#   3. manual kind                                 -> Manual
+#   4. reinstall kind                              -> ReinstallFresh
+#   5. migrate kind                                -> Migrate
+#   6. anything else                               -> Manual (no restore action)
+reinstallKinds: [package, application, store-app, vscode-extension, npm-global, pip-global]
+migrateKinds:
+  - settings
+  - windows-setting
+  - env-var
+  - font
+  - default-app
+  - startup
+  - scheduled-task
+  - mapped-drive
+  - wifi
+  - network
+  - proxy
+  - vpn
+  - hosts
+  - secret
+  - repo
+  - folder
+  - file
+skipKinds: [cache, temp, driver]
+manualKinds: [peripheral]
+cachePatterns:
+  - \cache\
+  - \temp\
+  - \tmp\
+  - /cache/
+  - /temp/
+  - /tmp/
+  - \gpucache
+  - code cache
