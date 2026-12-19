@@ -41,3 +41,7 @@ LaptopMigrationToolkit: local Node.js/TypeScript app with React Dashboard (127.0
 - Pester 6.3.0 is installed for the user (Pester 3.4.0 also present). Use `Import-Module Pester -MinimumVersion 5.0.0`.
 - PowerShell layer verified only by running collectors on this machine. Restorers and Bootstrap.ps1 were only parse-checked and mocked.
 - Parallel sub-agents edit `src/core/index.ts` by appending exports. Review for duplicates if conflicts appear.
+
+## Open issue from first UAT
+- Run Audit gives little feedback: the UI shows only a small "Audit..." message and the server console prints only its startup line. Proposed: console line per collector (start, finish, count, duration), and live UI progress via a polled /api/progress endpoint (collector N of M, elapsed, finished list), reused for restore and verify. User deferred this; do it if the problem persists.
+
