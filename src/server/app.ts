@@ -12,6 +12,8 @@ import {
   annotatePeripheralItem,
   classifyPeripheral,
   loadPeripheralCatalog,
+  peripheralItems,
+  type PeripheralCatalog,
   PeripheralAnnotationSchema,
   type InternalIdRule,
 } from '../core/peripherals.js';
@@ -30,6 +32,7 @@ import {
   type ImprovementFlag,
   type Manifest,
   type MigrationItem,
+  type Peripheral,
   type RepoInfo,
   type SecretEntry,
   type SecretRef,
@@ -158,43 +161,62 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     restoring: boolean;
   } = { flags: [], paused: false, restoring: false };
 
-  let internalRules: InternalIdRule[] | undefined;
-  const getInternalRules = (): InternalIdRule[] => {
-    if (internalRules) return internalRules;
+  let peripheralCatalog: PeripheralCatalog | undefined;
+  const getPeripheralCatalog = (): PeripheralCatalog => {
+    if (peripheralCatalog) return peripheralCatalog;
     const file = join(root, 'catalog', 'peripherals.yaml');
     try {
-      internalRules = existsSync(file) ? loadPeripheralCatalog(file).internalDevices : [];
+      peripheralCatalog = existsSync(file)
+        ? loadPeripheralCatalog(file)
+        : { internalDevices: [], personalDevices: [] };
     } catch (e) {
       logger.log('warn', `Cannot load the Peripheral Catalog: ${errMessage(e)}`);
-      internalRules = [];
+      peripheralCatalog = { internalDevices: [], personalDevices: [] };
     }
-    return internalRules;
+    return peripheralCatalog;
+  };
+  const getInternalRules = (): InternalIdRule[] => getPeripheralCatalog().internalDevices;
+  /** Builds the Peripheral the catalog functions expect from a collected peripheral item. */
+  const peripheralOf = (item: MigrationItem): Peripheral => {
+    const bus = item.details['bus'] === 'bluetooth' ? 'bluetooth' : 'usb';
+    const text = (k: string): string | undefined => {
+      const v = item.details[k];
+      return typeof v === 'string' && v !== '' ? v : undefined;
+    };
+    const vendorId = text('vendorId');
+    const productId = text('productId');
+    return {
+      id: item.id,
+      name: item.name,
+      bus,
+      instanceId: text('instanceId') ?? item.id,
+      ...(vendorId ? { vendorId } : {}),
+      ...(productId ? { productId } : {}),
+    };
   };
   /** Sets peripheralClass on Peripheral items that lack it, so Internal Devices classify as Skip. */
   const classifyPeripherals = (items: MigrationItem[]): MigrationItem[] =>
     items.map((item) => {
       if (item.kind !== 'peripheral' || item.peripheralClass) return item;
-      const bus = item.details['bus'] === 'bluetooth' ? 'bluetooth' : 'usb';
-      const text = (k: string): string | undefined => {
-        const v = item.details[k];
-        return typeof v === 'string' && v !== '' ? v : undefined;
-      };
-      const vendorId = text('vendorId');
-      const productId = text('productId');
-      const peripheralClass = classifyPeripheral(
-        {
-          id: item.id,
-          name: item.name,
-          bus,
-          instanceId: text('instanceId') ?? item.id,
-          ...(vendorId ? { vendorId } : {}),
-          ...(productId ? { productId } : {}),
-        },
-        getInternalRules(),
-      );
-      return { ...item, peripheralClass };
+      return { ...item, peripheralClass: classifyPeripheral(peripheralOf(item), getInternalRules()) };
     });
-
+  /**
+   * Adds companion software and settings items for Personal Peripherals that have a catalog entry (Req 8.5).
+   * Several devices from one vendor share an entry, so each companion item is added once.
+   */
+  const addCompanionItems = (items: MigrationItem[]): MigrationItem[] => {
+    const known = new Set(items.map((i) => i.id));
+    const extra: MigrationItem[] = [];
+    for (const item of items) {
+      if (item.kind !== 'peripheral' || item.peripheralClass !== 'personal') continue;
+      for (const c of peripheralItems(peripheralOf(item), getPeripheralCatalog())) {
+        if (known.has(c.id)) continue;
+        known.add(c.id);
+        extra.push(c);
+      }
+    }
+    return [...items, ...extra];
+  };
   const setManifest = (m: Manifest): void => {
     state.manifest = { ...m, items: classifyPeripherals(m.items) };
     m = state.manifest;
@@ -257,7 +279,9 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
         `Collector ${r.id}: ${r.status}, ${r.items.length} items${r.error ? `, ${r.error}` : ''}${r.warning ? `, ${r.warning}` : ''}`,
       );
     }
-    const items = classifyPeripherals(stripSecretValues(results.flatMap((r) => r.items), logger.secretValues()));
+    const items = addCompanionItems(
+      classifyPeripherals(stripSecretValues(results.flatMap((r) => r.items), logger.secretValues())),
+    );
     const manifest: Manifest = {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       createdAt: now().toISOString(),
@@ -530,7 +554,7 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     const body = VerifyBody.parse(req.body ?? {});
     logger.startRun('verify', now());
     const results = await runCollectors(collectors, undefined, exec, { elevated: options.elevated ?? false });
-    const target = results.flatMap((r) => r.items);
+    const target = addCompanionItems(classifyPeripherals(results.flatMap((r) => r.items)));
     const checklist: ChecklistState = body.checklist;
     const report = verify(m, target, checklist, getRules());
     logger.log('info', `Verify finished: complete=${report.complete}`);

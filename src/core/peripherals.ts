@@ -84,6 +84,8 @@ function entryMatches(p: Peripheral, e: PersonalDeviceEntry): boolean {
 /**
  * Companion software and settings items for a Personal Peripheral with a catalog entry.
  * Returns an empty list for Internal Devices and for unknown Personal Peripherals.
+ * Ids depend on the catalog entry, not the device instance, so they match across laptops and several devices
+ * from one vendor yield the same items.
  */
 export function peripheralItems(p: Peripheral, catalog: PeripheralCatalog): MigrationItem[] {
   if (classifyPeripheral(p, catalog.internalDevices) === 'internal') return [];
@@ -91,7 +93,7 @@ export function peripheralItems(p: Peripheral, catalog: PeripheralCatalog): Migr
   for (const e of catalog.personalDevices.filter((x) => entryMatches(p, x))) {
     const softwareIds: string[] = [];
     for (const s of e.software) {
-      const id = `peripheral:${p.id}:${e.id}:software:${s.name}`;
+      const id = `peripheral:${e.id}:software:${s.name}`;
       softwareIds.push(id);
       items.push({
         id,
@@ -111,7 +113,7 @@ export function peripheralItems(p: Peripheral, catalog: PeripheralCatalog): Migr
     for (const loc of e.settings) {
       const where = loc.path ?? loc.registryKey ?? '';
       items.push({
-        id: `peripheral:${p.id}:${e.id}:settings:${where}`,
+        id: `peripheral:${e.id}:settings:${where}`,
         kind: 'settings',
         category: 'ApplicationSettings',
         name: `${e.name} settings`,
