@@ -57,10 +57,16 @@ describe('companion items for Personal Peripherals (Requirement 8.5)', () => {
     const companions = inv.items.map((r) => r.item).filter((i) => i.source.includes('peripheral-catalog'));
     const names = companions.map((i) => i.name).sort();
     expect(names).toEqual(
-      ['3Dconnexion SpaceMouse settings', '3Dconnexion Driver', 'Logitech Options+', 'Logitech keyboards and mice settings'].sort(),
+      [
+        '3Dconnexion SpaceMouse settings',
+        '3Dconnexion 3DxWare',
+        'Logitech Options+',
+        'Logitech keyboards and mice settings',
+        'Logitech keyboards and mice settings',
+      ].sort(),
     );
     const settings = companions.find((i) => i.name.startsWith('3Dconnexion SpaceMouse'));
-    const driver = companions.find((i) => i.name === '3Dconnexion Driver');
+    const driver = companions.find((i) => i.name === '3Dconnexion 3DxWare');
     expect(settings?.dependsOn).toEqual([driver?.id]);
   });
 });

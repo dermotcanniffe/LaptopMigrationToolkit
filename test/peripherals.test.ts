@@ -32,8 +32,9 @@ describe('peripheralItems', () => {
   it('creates software and settings items for a SpaceMouse', () => {
     const items = peripheralItems(dev({ name: 'SpaceMouse', vendorId: '256F', productId: 'c635' }), catalog);
     const sw = items.find((i) => i.kind === 'package');
-    expect(sw?.name).toBe('3Dconnexion Driver');
-    expect(sw?.details['packageId']).toBe('3dconnexion');
+    expect(sw?.name).toBe('3Dconnexion 3DxWare');
+    expect(sw?.details['packageId']).toBeUndefined();
+    expect(sw?.details['url']).toContain('3dconnexion.com');
     const st = items.find((i) => i.kind === 'settings');
     expect(st?.dependsOn).toEqual([sw?.id]);
   });

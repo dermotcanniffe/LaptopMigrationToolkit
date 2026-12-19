@@ -6,6 +6,8 @@
 # personalDevices: known Personal Peripherals with companion software and settings locations.
 #   productIds omitted or empty = every product of that vendor; namePattern narrows further.
 #   software[].packageId is a Chocolatey id; omit it and set url to leave a manual download.
+#   Verified with choco search: logitech-options-plus exists; there are no Chocolatey packages for
+#   3Dconnexion or KensingtonWorks, so those are manual downloads.
 internalDevices:
   - description: Intel Bluetooth radio
     vendorId: "8087"
@@ -33,12 +35,15 @@ personalDevices:
     vendorId: "046d"
     software:
       - name: Logitech Options+
-        packageId: logi-options-plus
+        packageId: logitech-options-plus
         url: https://www.logitech.com/en-us/software/logi-options-plus.html
     settings:
-      - path: "%APPDATA%\\logioptionsplus"
+      - path: "%LOCALAPPDATA%\\LogiOptionsPlus"
         safeToCopy: false
-        note: Reconfigure in Options+ or sign in to restore cloud settings.
+        note: settings.db belongs to the running app. Sign in to Options+ to restore the cloud backup instead of copying it.
+      - path: "%APPDATA%\\Logishrd"
+        safeToCopy: false
+        note: Older Logitech Options (not Options+) settings. Only present if that app was used.
   - id: kensington-trackball
     name: Kensington trackballs (Expert Mouse, SlimBlade)
     vendorId: "047d"
@@ -47,16 +52,15 @@ personalDevices:
         url: https://www.kensington.com/software/kensingtonworks/
     settings:
       - path: "%APPDATA%\\Kensington"
-        safeToCopy: true
-        note: KensingtonWorks button mappings.
+        safeToCopy: false
+        note: Unverified location. Check on a machine with KensingtonWorks installed before relying on it.
   - id: 3dconnexion-spacemouse
     name: 3Dconnexion SpaceMouse
     vendorId: "256f"
     software:
-      - name: 3Dconnexion Driver
-        packageId: 3dconnexion
+      - name: 3Dconnexion 3DxWare
         url: https://3dconnexion.com/us/drivers-application/3dconnexion-software/
     settings:
       - path: "%APPDATA%\\3Dconnexion"
         safeToCopy: true
-        note: Button and per-application configuration.
+        note: Button and per-application configuration (3DxWare\Cfg, one XML per application). Verified on a machine with 3DxWare 10.
