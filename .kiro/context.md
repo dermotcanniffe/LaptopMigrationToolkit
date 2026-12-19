@@ -31,7 +31,7 @@ LaptopMigrationToolkit: local Node.js/TypeScript app with React Dashboard (127.0
 3. DONE: Verify view has "Re-run only the missing items" (restore route accepts onlyItemIds; restore options shared in App state).
 4. No UI or endpoint to confirm a Settings Discovery candidate (Req 5.5).
 5. `peripheralItems` (catalog companion software) is never called during audit (Req 8.5).
-6. Chocolatey ids and paths in `catalog/peripherals.yaml` are unverified.
+6. DONE: catalog verified with `choco search`, web sources and this machine. Logitech Options+ id is `logitech-options-plus`; its settings are in `%LOCALAPPDATA%\LogiOptionsPlus`. No Chocolatey package exists for 3Dconnexion or KensingtonWorks, so both are manual downloads. `%APPDATA%\3Dconnexion` verified here. The Kensington settings path is still unverified (marked safeToCopy false); check it on a machine with KensingtonWorks installed.
 7. `collectors.ts` category guesses and `requiresAdmin` flags are unverified. No collector is marked admin.
 8. Verifier compares only installedVersion for ReinstallFresh items. Spec wording could mean details too.
 9. Item ids in catalogItems are lowercased, so locations differing only by case collapse.
