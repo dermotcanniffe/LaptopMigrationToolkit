@@ -95,7 +95,8 @@ describe('server', () => {
     const { app, dir } = make({ manifestPath: join(tmpdir(), `lmt-m-${Date.now()}`, 'manifest.json') });
     const audit = await app.inject({ method: 'POST', url: '/api/audit', payload: {} });
     expect(audit.statusCode).toBe(200);
-    expect(audit.json().itemCount).toBe(3);
+    // The three collected items, plus any Settings Catalog items for apps that exist on the machine running the test.
+    expect(audit.json().itemCount).toBeGreaterThanOrEqual(3);
     expect(existsSync(audit.json().manifestPath)).toBe(true);
 
     const inv = (await app.inject({ method: 'GET', url: '/api/inventory' })).json();

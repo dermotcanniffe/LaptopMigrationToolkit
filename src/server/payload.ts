@@ -4,6 +4,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import type { Plan } from '../core/plan.js';
 import type { MigrationItem } from '../core/types.js';
+import { expandEnv } from '../runner/env.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -76,11 +77,12 @@ export async function exportPayload(
         skip('Wi-Fi profiles are not exported yet. Re-add the network by hand.');
         continue;
       } else if (typeof path === 'string' && path !== '') {
-        if (!existsSync(path)) {
-          skip(`Source not found: ${path}`);
+        const source = expandEnv(path);
+        if (!existsSync(source)) {
+          skip(`Source not found: ${source}`);
           continue;
         }
-        cpSync(path, target, { recursive: true, force: true });
+        cpSync(source, target, { recursive: true, force: true });
       } else {
         skip('No source path or registry key is recorded for this item.');
         continue;

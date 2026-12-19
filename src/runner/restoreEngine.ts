@@ -1,8 +1,9 @@
-﻿import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, appendFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, appendFileSync } from 'node:fs';
 import { dirname, join, parse as parsePath } from 'node:path';
 import { redact } from '../core/secrets.js';
 import type { Plan } from '../core/plan.js';
 import type { RestoreStep } from '../core/types.js';
+import { expandEnv } from './env.js';
 import { execPowerShell } from './process.js';
 import type { ProcessExec } from './process.js';
 
@@ -209,7 +210,8 @@ export interface PowerShellExecOptions {
 /** Real step executor: runs each command through powershell/restorers/Invoke-Step.ps1. */
 export function createPowerShellStepExec(o: PowerShellExecOptions): StepExec {
   const runner = o.run ?? execPowerShell;
-  const resolve = (step: RestoreStep): string => step.command.split(BUNDLE_TOKEN).join(o.payloadRoot);
+  // %APPDATA% and similar are expanded here, on the device that runs the step, so catalog paths work on any profile.
+  const resolve = (step: RestoreStep): string => expandEnv(step.command.split(BUNDLE_TOKEN).join(o.payloadRoot));
   return {
     describe: (step) => resolve(step),
     overwriteTargets: (step) => overwriteTargets({ ...step, command: resolve(step) }),

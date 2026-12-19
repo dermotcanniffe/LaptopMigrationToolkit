@@ -276,3 +276,48 @@ describe('Verify re-run (Requirement 11.6)', () => {
     expect(restore?.body['dryRun']).toBe(false);
   });
 });
+
+describe('Settings discovery view (Requirement 5.3 to 5.5)', () => {
+  it('labels candidates as unverified and confirms one', async () => {
+    const calls: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.body) calls.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
+        const body = url === '/api/status' ? status
+          : url === '/api/inventory' ? inventory
+          : url === '/api/settings/apps' ? { apps: [{ itemId: 'app2', name: 'Acme Tool', installDate: '2020-01-01' }] }
+          : url.startsWith('/api/settings/candidates')
+            ? {
+                app: 'Acme Tool',
+                installDate: '2020-01-01',
+                verified: false,
+                candidates: [
+                  { path: '%LOCALAPPDATA%\\Acme', modified: '2024-05-01T00:00:00.000Z', verified: false },
+                  { path: '%LOCALAPPDATA%\\Other', modified: '2024-05-01T00:00:00.000Z', verified: false },
+                ],
+              }
+            : url === '/api/settings/confirm' ? { added: [{ id: 'x', name: 'Acme Tool settings' }], catalogFile: 'catalog.user/settings.user.yaml' }
+            : {};
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('heading', { level: 3, name: 'Items per Disposition' });
+    await user.click(screen.getByRole('button', { name: 'Settings discovery' }));
+    await user.click(await screen.findByRole('button', { name: 'Acme Tool' }));
+    const table = await screen.findByRole('table', { name: 'Unverified candidate settings locations' });
+    // The filter starts with the app's first word, so only the matching folder is listed.
+    expect(within(table).getAllByText('Unverified candidate')).toHaveLength(1);
+    expect(await violations()).toEqual([]);
+    await user.click(within(table).getByRole('checkbox', { name: 'Safe to copy' }));
+    await user.click(within(table).getByRole('button', { name: /Confirm %LOCALAPPDATA%\\Acme for Acme Tool/ }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/settings/confirm')).toBe(true));
+    expect(calls.find((c) => c.url === '/api/settings/confirm')?.body).toEqual({
+      itemId: 'app2',
+      path: '%LOCALAPPDATA%\\Acme',
+      safeToCopy: true,
+    });
+  });
+});

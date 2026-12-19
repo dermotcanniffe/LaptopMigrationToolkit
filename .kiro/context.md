@@ -29,7 +29,7 @@ LaptopMigrationToolkit: local Node.js/TypeScript app with React Dashboard (127.0
 1. Wi-Fi keys cannot be exported by the secrets export (needs admin `netsh wlan show profile key=clear`, or mark Manual).
 2. DONE: POST /api/payload/export copies Migrate payload files; /api/restore accepts payloadPath, bundlePath, passphrase and writes then deletes the decrypted secret file under data/. Wi-Fi XML is still skipped (gap 1). A hard kill mid-run could leave data/secret-payload-*.json.
 3. DONE: Verify view has "Re-run only the missing items" (restore route accepts onlyItemIds; restore options shared in App state).
-4. No UI or endpoint to confirm a Settings Discovery candidate (Req 5.5).
+4. DONE: the Settings Catalog (5.2) had never been wired into the audit either. Now audit and verify add catalog settings items, /api/settings/{apps,candidates,confirm} and a Settings discovery view exist, and confirmed locations go to catalog.user/settings.user.yaml. %VAR% paths are expanded at run time on the device (restore engine and payload export).
 5. `peripheralItems` (catalog companion software) is never called during audit (Req 8.5).
 6. DONE: catalog verified with `choco search`, web sources and this machine. Logitech Options+ id is `logitech-options-plus`; its settings are in `%LOCALAPPDATA%\LogiOptionsPlus`. No Chocolatey package exists for 3Dconnexion or KensingtonWorks, so both are manual downloads. `%APPDATA%\3Dconnexion` verified here. The Kensington settings path is still unverified (marked safeToCopy false); check it on a machine with KensingtonWorks installed.
 7. `collectors.ts` category guesses and `requiresAdmin` flags are unverified. No collector is marked admin.

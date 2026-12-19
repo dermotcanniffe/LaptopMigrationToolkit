@@ -7,6 +7,7 @@ import { OverviewView } from './views/OverviewView.js';
 import { PeripheralsView } from './views/PeripheralsView.js';
 import { PlanView } from './views/PlanView.js';
 import { SecretsView } from './views/SecretsView.js';
+import { SettingsDiscoveryView } from './views/SettingsDiscoveryView.js';
 import { VerifyView } from './views/VerifyView.js';
 
 const VIEWS = [
@@ -14,6 +15,7 @@ const VIEWS = [
   ['items', 'Items'],
   ['coverage', 'Coverage'],
   ['peripherals', 'Peripherals'],
+  ['settings', 'Settings discovery'],
   ['secrets', 'Secrets'],
   ['plan', 'Plan and Run'],
   ['verify', 'Verify'],
@@ -160,6 +162,7 @@ export function App(): JSX.Element {
         {inv && view === 'items' && <ItemsView {...common} inv={inv} />}
         {inv && view === 'coverage' && <CoverageView act={act} />}
         {inv && view === 'peripherals' && <PeripheralsView {...common} inv={inv} />}
+        {inv && view === 'settings' && <SettingsDiscoveryView act={act} />}
         {inv && view === 'secrets' && <SecretsView inv={inv} act={act} />}
         {view === 'plan' && <PlanView inv={inv} act={act} busy={busy} options={restoreOptions} onOptions={setRestoreOptions} />}
         {inv && view === 'verify' && <VerifyView inv={inv} act={act} options={restoreOptions} onOptions={setRestoreOptions} />}

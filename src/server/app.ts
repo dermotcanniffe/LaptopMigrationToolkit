@@ -17,6 +17,14 @@ import {
   PeripheralAnnotationSchema,
   type InternalIdRule,
 } from '../core/peripherals.js';
+import {
+  catalogItems,
+  discoverCandidates,
+  isCatalogued,
+  loadSettingsCatalog,
+  saveConfirmedCandidate,
+  type SettingsCatalog,
+} from '../core/settingsCatalog.js';
 import { countsByCategory, countsByDisposition } from '../core/itemView.js';
 import { ManifestError, ManifestVersionError, parse, serialize } from '../core/manifest.js';
 import { buildPlan, DEFAULT_PLAN_RULES, type Plan } from '../core/plan.js';
@@ -43,6 +51,14 @@ import { execPowerShell, type ProcessExec } from '../runner/process.js';
 import { defaultCollectors } from './collectors.js';
 import { RunLogger } from './logger.js';
 import { exportPayload } from './payload.js';
+import {
+  appDataRoots,
+  collapseEnv,
+  installedApps,
+  isUnderAppData,
+  listAppDataDirs,
+  locationExists,
+} from './settingsSupport.js';
 import { detectPlatform, type PlatformStatus } from './platform.js';
 import { createEngineRunner, type RestoreRunner } from './restoreAdapter.js';
 import { newRunState, type RunState } from '../runner/restoreEngine.js';
@@ -112,6 +128,12 @@ const RestoreBody = z
   })
   .default({});
 const PayloadBody = z.object({ destinationPath: z.string().min(1) });
+const ConfirmBody = z.object({
+  itemId: z.string().min(1),
+  path: z.string().min(1),
+  safeToCopy: z.boolean().default(false),
+  note: z.string().optional(),
+});
 const VerifyBody = z
   .object({ checklist: z.record(z.string(), z.boolean()).default({}) })
   .default({});
@@ -217,6 +239,31 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     }
     return [...items, ...extra];
   };
+  // ---- Settings Catalog (Req 5.2) and Settings Discovery (Req 5.3 to 5.5) ----
+  const userCatalogDir = join(root, 'catalog.user');
+  let settingsCatalog: SettingsCatalog | undefined;
+  const getSettingsCatalog = (): SettingsCatalog => {
+    if (settingsCatalog) return settingsCatalog;
+    const file = join(root, 'catalog', 'settings.yaml');
+    try {
+      settingsCatalog = existsSync(file) ? loadSettingsCatalog(file, userCatalogDir) : { entries: [] };
+    } catch (e) {
+      logger.log('warn', `Cannot load the Settings Catalog: ${errMessage(e)}`);
+      settingsCatalog = { entries: [] };
+    }
+    return settingsCatalog;
+  };
+  /** Adds one settings item per catalogued location that exists on this device. */
+  const addSettingsItems = (items: MigrationItem[]): MigrationItem[] => {
+    const known = new Set(items.map((i) => i.id));
+    const extra = catalogItems(
+      installedApps(items).map((a) => a.app),
+      getSettingsCatalog(),
+      (loc) => locationExists(loc),
+    ).filter((i) => !known.has(i.id));
+    return [...items, ...extra];
+  };
+
   const setManifest = (m: Manifest): void => {
     state.manifest = { ...m, items: classifyPeripherals(m.items) };
     m = state.manifest;
@@ -279,8 +326,10 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
         `Collector ${r.id}: ${r.status}, ${r.items.length} items${r.error ? `, ${r.error}` : ''}${r.warning ? `, ${r.warning}` : ''}`,
       );
     }
-    const items = addCompanionItems(
-      classifyPeripherals(stripSecretValues(results.flatMap((r) => r.items), logger.secretValues())),
+    const items = addSettingsItems(
+      addCompanionItems(
+        classifyPeripherals(stripSecretValues(results.flatMap((r) => r.items), logger.secretValues())),
+      ),
     );
     const manifest: Manifest = {
       schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -391,6 +440,56 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     delete state.plan;
     delete state.runState;
     return { id, annotation: { ...data, ...(disposition ? { disposition } : {}) } };
+  });
+
+  // ---- Settings Discovery ----
+  /** Installed applications that have an install date and no Settings Catalog entry. */
+  const uncataloguedApps = (m: Manifest): { itemId: string; name: string; installDate: string }[] =>
+    installedApps(m.items).flatMap(({ app, itemId }) =>
+      app.installDate && !isCatalogued(app, getSettingsCatalog()) ? [{ itemId, name: app.name, installDate: app.installDate }] : [],
+    );
+
+  app.get('/api/settings/apps', async () => {
+    const m = requireManifest();
+    return { apps: uncataloguedApps(m) };
+  });
+
+  app.get<{ Querystring: { itemId?: string } }>('/api/settings/candidates', async (req) => {
+    const m = requireManifest();
+    const target = uncataloguedApps(m).find((a) => a.itemId === req.query.itemId);
+    if (!target) throw httpError(404, 'Unknown application, or it already has a Settings Catalog entry.');
+    const candidates = discoverCandidates({ name: target.name, installDate: target.installDate }, listAppDataDirs());
+    return {
+      app: target.name,
+      installDate: target.installDate,
+      verified: false,
+      candidates: candidates.map((c) => ({ path: collapseEnv(c.path), modified: c.modified, verified: false })),
+    };
+  });
+
+  app.post('/api/settings/confirm', async (req) => {
+    const m = requireManifest();
+    const body = ConfirmBody.parse(req.body);
+    const target = uncataloguedApps(m).find((a) => a.itemId === body.itemId);
+    if (!target) throw httpError(404, 'Unknown application, or it already has a Settings Catalog entry.');
+    if (appDataRoots().length === 0 || !isUnderAppData(body.path)) {
+      throw httpError(400, 'The location must be inside your AppData or Local AppData folder.');
+    }
+    if (!locationExists(body.path)) throw httpError(400, 'That location does not exist on this device.');
+    const application = { name: target.name, installDate: target.installDate };
+    saveConfirmedCandidate(userCatalogDir, application, { path: body.path }, {
+      safeToCopy: body.safeToCopy,
+      ...(body.note ? { note: body.note } : {}),
+    });
+    settingsCatalog = undefined;
+    const known = new Set(m.items.map((i) => i.id));
+    const added = catalogItems([application], getSettingsCatalog(), (loc) => locationExists(loc)).filter((i) => !known.has(i.id));
+    state.manifest = { ...m, items: [...m.items, ...added] };
+    state.flags = flag(state.manifest.items, now());
+    delete state.plan;
+    delete state.runState;
+    logger.log('info', `Confirmed settings location for ${target.name}: ${body.path}`);
+    return { added: added.map((i) => ({ id: i.id, name: i.name })), catalogFile: join(userCatalogDir, 'settings.user.yaml') };
   });
 
   // ---- Coverage ----
@@ -554,7 +653,7 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     const body = VerifyBody.parse(req.body ?? {});
     logger.startRun('verify', now());
     const results = await runCollectors(collectors, undefined, exec, { elevated: options.elevated ?? false });
-    const target = addCompanionItems(classifyPeripherals(results.flatMap((r) => r.items)));
+    const target = addSettingsItems(addCompanionItems(classifyPeripherals(results.flatMap((r) => r.items))));
     const checklist: ChecklistState = body.checklist;
     const report = verify(m, target, checklist, getRules());
     logger.log('info', `Verify finished: complete=${report.complete}`);
