@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, errorText, type Act, type Inventory, type Status } from './api.js';
+import { api, EMPTY_RESTORE_OPTIONS, errorText, type Act, type Inventory, type RestoreOptions, type Status } from './api.js';
 import { CollectorPanel } from './views/CollectorPanel.js';
 import { CoverageView } from './views/CoverageView.js';
 import { ItemsView } from './views/ItemsView.js';
@@ -28,6 +28,7 @@ export function App(): JSX.Element {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [manifestPath, setManifestPath] = useState('');
+  const [restoreOptions, setRestoreOptions] = useState<RestoreOptions>(EMPTY_RESTORE_OPTIONS);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const refresh = useCallback(async (): Promise<void> => {
@@ -160,8 +161,8 @@ export function App(): JSX.Element {
         {inv && view === 'coverage' && <CoverageView act={act} />}
         {inv && view === 'peripherals' && <PeripheralsView {...common} inv={inv} />}
         {inv && view === 'secrets' && <SecretsView inv={inv} act={act} />}
-        {view === 'plan' && <PlanView inv={inv} act={act} busy={busy} />}
-        {inv && view === 'verify' && <VerifyView inv={inv} act={act} />}
+        {view === 'plan' && <PlanView inv={inv} act={act} busy={busy} options={restoreOptions} onOptions={setRestoreOptions} />}
+        {inv && view === 'verify' && <VerifyView inv={inv} act={act} options={restoreOptions} onOptions={setRestoreOptions} />}
       </main>
     </>
   );

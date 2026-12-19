@@ -1,7 +1,15 @@
 import { useState } from 'react';
-import { api, type Act, type Inventory, type VerifyReport } from '../api.js';
+import { api, restoreBody, type Act, type Inventory, type RestoreOptions, type VerifyReport } from '../api.js';
+import { RestoreFields } from './RestoreFields.js';
 
-export function VerifyView({ inv, act }: { inv: Inventory; act: Act }): JSX.Element {
+interface Props {
+  inv: Inventory;
+  act: Act;
+  options: RestoreOptions;
+  onOptions: (next: RestoreOptions) => void;
+}
+
+export function VerifyView({ inv, act, options, onOptions }: Props): JSX.Element {
   const [checklist, setChecklist] = useState<Record<string, boolean>>({});
   const [report, setReport] = useState<VerifyReport>();
   const manual = inv.items.filter((r) => r.disposition === 'Manual');
@@ -16,6 +24,19 @@ export function VerifyView({ inv, act }: { inv: Inventory; act: Act }): JSX.Elem
   };
 
   const missing = report?.entries.filter((e) => e.status === 'missing') ?? [];
+
+  const rerunMissing = (): void => {
+    void act('Re-run missing items', async () => {
+      const r = await api<{ state: { steps: Record<string, string> } }>(
+        'POST',
+        '/api/restore',
+        restoreBody(options, false, missing.map((m) => m.itemId)),
+      );
+      onOptions({ ...options, passphrase: '' });
+      const failed = Object.values(r.state.steps).filter((s) => s === 'failed').length;
+      return `Re-ran the steps for ${missing.length} missing item(s). ${failed} step(s) are marked failed. Run verification again to check.`;
+    });
+  };
 
   return (
     <>
@@ -55,9 +76,14 @@ export function VerifyView({ inv, act }: { inv: Inventory; act: Act }): JSX.Elem
             {report.complete ? 'The migration is complete.' : 'The migration is not complete yet.'}
           </p>
           {missing.length > 0 && (
-            <p>
-              Missing: {missing.map((m) => m.name).join(', ')}. Fix these on the Plan and Run view, then verify again.
-            </p>
+            <>
+              <p>Missing: {missing.map((m) => m.name).join(', ')}.</p>
+              <RestoreFields options={options} onChange={onOptions} />
+              <button type="button" onClick={rerunMissing}>
+                Re-run only the missing items
+              </button>
+              <p>Re-runs just the restore steps for the items above, then verify again.</p>
+            </>
           )}
           <table>
             <caption className="sr-only">Verification results</caption>

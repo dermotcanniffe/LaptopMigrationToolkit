@@ -35,7 +35,7 @@ Other scripts: `npm test` (full test suite) and `npm run lint`.
 2. **Review.** Check each item's proposed Disposition (with its rationale) and override it where you disagree. Look at Improvement Flags (newer version, multiple sources, unused for 180 days), the Coverage view for repositories and folders not covered by anything, and the Peripherals view.
 3. **Export.** Save the Manifest, export the payload files (settings, fonts, hosts, registry keys) to a folder you choose, and export the Secret Bundle to a path you choose. The Secret Bundle is encrypted with a passphrase (scrypt and AES-256-GCM).
 4. **Restore.** On the new laptop, load the Manifest, build the plan and do a **dry run first**. It shows every step and its command without changing anything. Then run for real, giving the payload folder and the Secret Bundle path and passphrase. The bundle is decrypted to a temporary file under data/ for the run only, and deleted when it ends. Runs can be paused and resumed, existing files are backed up before they are overwritten, and each step is logged.
-5. **Verify.** The Verifier reports each item as present, missing or different, notes newer versions, and tracks the manual checklist.
+5. **Verify.** The Verifier reports each item as present, missing or different, notes newer versions, and tracks the manual checklist. Use **Re-run only the missing items** to run just the restore steps for what is missing, then verify again.
 
 ## Catalogs
 

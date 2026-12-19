@@ -102,9 +102,9 @@ describe('restore route', () => {
     return { exitCode: 0, stdout: JSON.stringify(id === 'secrets' ? [secret] : []), stderr: '', timedOut: false };
   };
 
-  async function setup(): Promise<{ app: FastifyInstance; dir: string; seen: { payloadRoot?: string; secret?: string; secretText?: string }[] }> {
+  async function setup(): Promise<{ app: FastifyInstance; dir: string; seen: { payloadRoot?: string; secret?: string; secretText?: string; stepItems?: string[]; pending?: string[] }[] }> {
     const dir = mkdtempSync(join(tmpdir(), 'lmt-restore-'));
-    const seen: { payloadRoot?: string; secret?: string; secretText?: string }[] = [];
+    const seen: { payloadRoot?: string; secret?: string; secretText?: string; stepItems?: string[]; pending?: string[] }[] = [];
     const app = buildServer({
       root: process.cwd(),
       logDir: join(dir, 'logs'),
@@ -112,8 +112,10 @@ describe('restore route', () => {
       dataDir: join(dir, 'data'),
       exec,
       platform: detectPlatform('win32', '10.0.22631'),
-      restoreRunner: async (_plan, state, _opts, extras) => {
+      restoreRunner: async (plan, state, _opts, extras) => {
         seen.push({
+          stepItems: plan.steps.map((s) => s.itemId),
+          pending: plan.steps.filter((s) => state.steps[s.id] === 'pending').map((s) => s.itemId),
           ...(extras?.payloadRoot ? { payloadRoot: extras.payloadRoot } : {}),
           ...(extras?.secretPayloadPath
             ? { secret: extras.secretPayloadPath, secretText: readFileSync(extras.secretPayloadPath, 'utf8') }
@@ -171,5 +173,24 @@ describe('restore route', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(seen[0]?.secret).toBeUndefined();
+  });
+  it('re-runs only the selected items and resets their earlier status', async () => {
+    const { app, dir, seen } = await setup();
+    const bundle = join(dir, 'b.lmtsb');
+    writeFileSync(bundle, sealBundle([], 'pw'));
+    const none = await app.inject({
+      method: 'POST',
+      url: '/api/restore',
+      payload: { dryRun: true, onlyItemIds: ['no-such-item'] },
+    });
+    expect(none.statusCode).toBe(409);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/restore',
+      payload: { dryRun: true, onlyItemIds: ['s1'] },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(seen[0]?.stepItems).toEqual(['s1']);
+    expect(seen[0]?.pending).toEqual(['s1']);
   });
 });

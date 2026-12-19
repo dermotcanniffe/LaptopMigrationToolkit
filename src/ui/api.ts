@@ -139,5 +139,26 @@ export const FLAG_LABELS: Record<FlagKind, string> = {
   unused: 'Not launched in 180 days',
 };
 
+/** Inputs shared by every restore run, kept in the App so they survive switching views. */
+export interface RestoreOptions {
+  payloadPath: string;
+  bundlePath: string;
+  passphrase: string;
+  allowAdmin: boolean;
+}
+
+export const EMPTY_RESTORE_OPTIONS: RestoreOptions = { payloadPath: '', bundlePath: '', passphrase: '', allowAdmin: false };
+
+/** Body for POST /api/restore. Empty fields are left out so the server defaults apply. */
+export function restoreBody(o: RestoreOptions, dryRun: boolean, onlyItemIds?: string[]): Record<string, unknown> {
+  return {
+    dryRun,
+    allowAdmin: o.allowAdmin,
+    ...(o.payloadPath.trim() ? { payloadPath: o.payloadPath.trim() } : {}),
+    ...(o.bundlePath.trim() && o.passphrase ? { bundlePath: o.bundlePath.trim(), passphrase: o.passphrase } : {}),
+    ...(onlyItemIds ? { onlyItemIds } : {}),
+  };
+}
+
 /** Runs a server action with status reporting, then refreshes the inventory. */
 export type Act = (label: string, fn: () => Promise<string | void>) => Promise<void>;

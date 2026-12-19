@@ -235,3 +235,44 @@ describe('Keyboard use and focus management (Requirement 9.8)', () => {
     expect(screen.getByRole('button', { name: 'Apply to 1 item(s)' })).toHaveProperty('disabled', false);
   });
 });
+
+describe('Verify re-run (Requirement 11.6)', () => {
+  it('re-runs only the missing items through the restore route', async () => {
+    const calls: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.body) calls.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
+        const body =
+          url === '/api/status'
+            ? status
+            : url === '/api/inventory'
+              ? inventory
+              : url === '/api/verify'
+                ? {
+                    entries: [
+                      { itemId: 'choco:git', name: 'git', disposition: 'ReinstallFresh', status: 'missing' },
+                      { itemId: 'choco:node', name: 'nodejs', disposition: 'ReinstallFresh', status: 'present' },
+                    ],
+                    manual: [],
+                    complete: false,
+                  }
+                : url === '/api/restore'
+                  ? { dryRun: false, state: { steps: {}, log: [] }, paused: false }
+                  : {};
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('heading', { level: 3, name: 'Items per Disposition' });
+    await user.click(screen.getByRole('button', { name: 'Verify' }));
+    await user.click(await screen.findByRole('button', { name: 'Run verification' }));
+    const rerun = await screen.findByRole('button', { name: 'Re-run only the missing items' });
+    await user.click(rerun);
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/restore')).toBe(true));
+    const restore = calls.find((c) => c.url === '/api/restore');
+    expect(restore?.body['onlyItemIds']).toEqual(['choco:git']);
+    expect(restore?.body['dryRun']).toBe(false);
+  });
+});

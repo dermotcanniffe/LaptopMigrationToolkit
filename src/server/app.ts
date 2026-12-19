@@ -104,6 +104,8 @@ const RestoreBody = z
     /** Secret Bundle to decrypt for a real run, and its passphrase. */
     bundlePath: z.string().min(1).optional(),
     passphrase: z.string().min(1).optional(),
+    /** Re-run only the steps of these items, whatever their earlier status (for example items Verify found missing). */
+    onlyItemIds: z.array(z.string()).optional(),
   })
   .default({});
 const PayloadBody = z.object({ destinationPath: z.string().min(1) });
@@ -434,7 +436,20 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     const m = requireManifest();
     const body = RestoreBody.parse(req.body ?? {});
     if (state.restoring) throw httpError(409, 'A restore run is already in progress.');
-    const plan = state.plan ?? ensurePlan(m);
+    const fullPlan = state.plan ?? ensurePlan(m);
+    let plan = fullPlan;
+    let startState = state.runState ?? newRunState(fullPlan);
+    if (body.onlyItemIds) {
+      const wanted = new Set(body.onlyItemIds);
+      const steps = fullPlan.steps.filter((s) => wanted.has(s.itemId));
+      if (steps.length === 0) throw httpError(409, 'None of the selected items has a restore step.');
+      // Only the selected steps run. Their earlier status is cleared so they run again.
+      plan = { ...fullPlan, steps };
+      startState = {
+        ...startState,
+        steps: { ...startState.steps, ...Object.fromEntries(steps.map((s) => [s.id, 'pending' as const])) },
+      };
+    }
     const adminSteps = plan.steps.filter((s) => s.requiresAdmin).map((s) => s.id);
     if (!body.dryRun && adminSteps.length > 0 && !body.allowAdmin) {
       throw httpError(409, 'Some steps need administrator rights. Confirm with allowAdmin to run them.', { adminSteps });
@@ -470,7 +485,7 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     try {
       state.runState = await restoreRunner(
         plan,
-        state.runState ?? newRunState(plan),
+        startState,
         {
           dryRun: body.dryRun,
           pause: () => state.paused,
