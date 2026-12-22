@@ -28,7 +28,13 @@ export interface RunOptions {
   defaultTimeoutMs?: number;
   /** Clock, injectable for tests. */
   now?: () => number;
+  /** Called when a Collector starts and when it finishes. */
+  onProgress?: (e: CollectorProgress) => void;
 }
+
+export type CollectorProgress =
+  | { type: 'start'; id: string; index: number; total: number }
+  | { type: 'finish'; id: string; index: number; total: number; result: CollectorResult };
 
 const ItemsSchema = z.array(MigrationItemSchema);
 
@@ -94,9 +100,13 @@ export async function runCollectors(
 ): Promise<CollectorResult[]> {
   const selected = enabledIds ? new Set(enabledIds) : undefined;
   const results: CollectorResult[] = [];
-  for (const def of defs) {
-    if (selected && !selected.has(def.id)) continue;
-    results.push(await runOne(def, exec, opts));
+  const todo = defs.filter((d) => !selected || selected.has(d.id));
+  for (const [i, def] of todo.entries()) {
+    const base = { id: def.id, index: i + 1, total: todo.length };
+    opts.onProgress?.({ type: 'start', ...base });
+    const result = await runOne(def, exec, opts);
+    results.push(result);
+    opts.onProgress?.({ type: 'finish', ...base, result });
   }
   return results;
 }

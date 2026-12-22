@@ -1,5 +1,5 @@
 # Working context
-Last updated: "Punch it, Chewie" sync after the first UAT. `main` is pushed and in sync with `origin/main`.
+Last updated: after audit progress feedback and the git-repos fix. `main` is pushed and in sync with `origin/main`.
 ## Project
 LaptopMigrationToolkit: local Node.js/TypeScript app with React Dashboard (127.0.0.1:3737) and PowerShell collectors/restorers for Windows 11 to Windows 11 laptop migration. Spec: `.kiro/specs/laptop-migration-toolkit/` (requirements, design, tasks). README explains the workflow.
 ## User decisions (from chat)
@@ -17,7 +17,7 @@ LaptopMigrationToolkit: local Node.js/TypeScript app with React Dashboard (127.0
 ## Progress
 - All required tasks and all optional tasks are done, including 4.6 (151 Pester tests pass with `npm run test:pester`).
 - Build, lint and `npm test` (44 files) pass as of the last commit.
-- Gaps 2, 3, 4, 5, 6, 7 are done (see below). Open: gap 9 and the audit feedback issue.
+- Gaps 2, 3, 4, 5, 6, 7 are done (see below). Open: gap 9.
 ## Gaps
 1. Wi-Fi keys: DECIDED to skip for now (see decisions).
 2. DONE: `POST /api/payload/export` copies Migrate payload files. `/api/restore` accepts payloadPath, bundlePath, passphrase; the decrypted secret file is written under `data/` and deleted in a finally block. A hard kill mid-run could leave `data/secret-payload-*.json`.
@@ -28,11 +28,14 @@ LaptopMigrationToolkit: local Node.js/TypeScript app with React Dashboard (127.0
 7. DONE: collector categories now match the scripts (test enforces it). Only scheduled-tasks is marked requiresAdmin; this is reasoned, not measured. An elevated vs non-elevated comparison of Get-ScheduledTask has not been done.
 8. Left as is (see decisions).
 9. OPEN: item ids in catalogItems are lowercased, so locations differing only by case collapse.
-## Open issue from first UAT
-- Run Audit gives little feedback: the UI shows only a small "Audit..." message and the server console prints only its startup line. Proposed: a console line per collector (start, finish, count, duration), and live UI progress via a polled `/api/progress` endpoint (collector N of M, elapsed, finished list), reused for restore and verify. The user deferred this ("address it if the utility exits"). Do it if the problem persists.
+## Audit feedback (DONE)
+- Runner emits onProgress start/finish events. Server keeps progress state, serves GET /api/progress, and echoes one console line per collector (echo option, set in src/server/index.ts). The UI ProgressPanel polls while an audit or verify runs. Restore progress is not covered.
+- First UAT audit: git-repos timed out at 120 s. Cause: Google Drive for desktop appears as a fixed disk (G:, volume name Google Drive) and the collector walked it (11.5 min). git-repos.ps1 now skips drives named Google Drive: 109 repos in about 40 s. git-repos has a 5 minute timeout in src/server/collectors.ts.
+- scheduled-tasks shows partial unless the server is started from an elevated PowerShell (expected).
+
 ## Next steps
 - Continue UAT on the Dashboard: audit, check settings items from VS Code, Git and Terminal, try Settings discovery, run a dry run from Plan and Run.
-- Then the audit feedback issue, gap 9, and the unverified Kensington path.
+- Then gap 9 and the unverified Kensington path.
 ## Environment notes
 - `npm install` may need `NODE_OPTIONS=--use-system-ca` (corporate TLS proxy).
 - Pester 5.7.1 and 6.3.0 are installed (and 3.4.0). `test/pester/run.ps1` requires 5.x.

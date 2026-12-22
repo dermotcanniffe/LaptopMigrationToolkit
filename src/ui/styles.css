@@ -68,3 +68,6 @@ tr[aria-selected='true'] { background: color-mix(in srgb, var(--accent) 12%, tra
 .skip-link { position: absolute; left: -999px; top: 0; background: var(--bg); padding: 0.5rem; z-index: 10; }
 .skip-link:focus { left: 0; }
 @media (max-width: 60rem) { .split { grid-template-columns: 1fr; } }
+.progress { margin: .5rem 0; }
+.progress progress { width: 100%; }
+.progress ul { margin: .25rem 0; padding-left: 1.2rem; max-height: 10rem; overflow: auto; }

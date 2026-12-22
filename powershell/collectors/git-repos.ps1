@@ -26,7 +26,8 @@ function Get-ScanRoots {
     if ($Roots -and $Roots.Count -gt 0) {
         return @($Roots | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) })
     }
-    $drives = @(Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { $_.DeviceID + '\' })
+    # Google Drive for desktop mounts a virtual drive that Windows reports as a fixed disk. Listing it is slow and holds no local repositories.
+    $drives = @(Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType=3' | Where-Object { $_.VolumeName -notmatch 'Google Drive' } | ForEach-Object { $_.DeviceID + '\' })
     return $drives
 }
 

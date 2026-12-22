@@ -12,7 +12,10 @@ import type { Category } from '../core/types.js';
  * This was reasoned from the scripts and a non-elevated run on one machine; no elevated comparison
  * has been done.
  */
-const COLLECTORS: ReadonlyArray<[id: string, category: Category, requiresAdmin?: boolean]> = [
+/** git-repos walks every local drive and runs several git commands per repository. 109 repositories took 40 seconds warm on one machine. */
+const LONG_SCAN_TIMEOUT_MS = 5 * 60_000;
+
+const COLLECTORS: ReadonlyArray<[id: string, category: Category, requiresAdmin?: boolean, timeoutMs?: number]> = [
   ['winget', 'Packages'],
   ['chocolatey', 'Packages'],
   ['registry-programs', 'Applications'],
@@ -21,7 +24,7 @@ const COLLECTORS: ReadonlyArray<[id: string, category: Category, requiresAdmin?:
   ['pip-global', 'Packages'],
   ['vscode-extensions', 'DeveloperEnvironment'],
   ['environment-variables', 'WindowsSettings'],
-  ['git-repos', 'DataLocations'],
+  ['git-repos', 'DataLocations', false, LONG_SCAN_TIMEOUT_MS],
   ['windows-settings', 'WindowsSettings'],
   ['default-apps', 'WindowsSettings'],
   ['fonts', 'WindowsSettings'],
@@ -39,10 +42,11 @@ const COLLECTORS: ReadonlyArray<[id: string, category: Category, requiresAdmin?:
 
 /** The shipped Collectors, with script paths under `<root>/powershell/collectors`. */
 export function defaultCollectors(root: string): CollectorDef[] {
-  return COLLECTORS.map(([id, category, requiresAdmin = false]) => ({
+  return COLLECTORS.map(([id, category, requiresAdmin = false, timeoutMs]) => ({
     id,
     category,
     script: join(root, 'powershell', 'collectors', `${id}.ps1`),
     requiresAdmin,
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   }));
 }

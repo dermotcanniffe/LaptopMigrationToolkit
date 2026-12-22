@@ -46,7 +46,7 @@ import {
   type SecretRef,
 } from '../core/types.js';
 import { verify, type ChecklistState } from '../core/verify.js';
-import { runCollectors, toCollectorReport, type CollectorDef } from '../runner/collectorRunner.js';
+import { runCollectors, toCollectorReport, type CollectorDef, type CollectorProgress } from '../runner/collectorRunner.js';
 import { execPowerShell, type ProcessExec } from '../runner/process.js';
 import { defaultCollectors } from './collectors.js';
 import { RunLogger } from './logger.js';
@@ -90,6 +90,20 @@ export interface ServerOptions {
   payloadRoot?: string;
   /** Folder for run state, restore log, backups and the temporary decrypted secret file. Defaults to <cwd>/data. */
   dataDir?: string;
+  /** Receives one line per Collector event, for the server console. */
+  echo?: (line: string) => void;
+}
+
+export interface ProgressInfo {
+  active: boolean;
+  kind?: 'audit' | 'verify';
+  total: number;
+  /** Collectors finished so far. */
+  done: number;
+  current?: string;
+  startedAt?: string;
+  elapsedMs: number;
+  finished: { id: string; status: string; count: number; durationMs: number }[];
 }
 
 function findRoot(): string {
@@ -183,6 +197,31 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     restoring: boolean;
   } = { flags: [], paused: false, restoring: false };
 
+  let progress: { kind: 'audit' | 'verify'; total: number; current?: string; startedAt: number; endedAt?: number; finished: ProgressInfo['finished'] } | undefined;
+  const echo = options.echo ?? ((): void => undefined);
+  const collectorRun = (kind: 'audit' | 'verify') => {
+    progress = { kind, total: 0, startedAt: Date.now(), finished: [] };
+    const run = progress;
+    return {
+      elevated: options.elevated ?? false,
+      onProgress: (e: CollectorProgress): void => {
+        run.total = e.total;
+        if (e.type === 'start') {
+          run.current = e.id;
+          echo(`[${kind}] (${e.index}/${e.total}) ${e.id} started`);
+        } else {
+          const r = e.result;
+          run.current = undefined;
+          run.finished.push({ id: r.id, status: r.status, count: r.items.length, durationMs: r.durationMs });
+          echo(`[${kind}] (${e.index}/${e.total}) ${r.id}: ${r.status}, ${r.items.length} items, ${(r.durationMs / 1000).toFixed(1)} s`);
+        }
+      },
+      finish: (): void => {
+        run.endedAt = Date.now();
+        run.current = undefined;
+      },
+    };
+  };
   let peripheralCatalog: PeripheralCatalog | undefined;
   const getPeripheralCatalog = (): PeripheralCatalog => {
     if (peripheralCatalog) return peripheralCatalog;
@@ -312,14 +351,26 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     restoring: state.restoring,
   }));
 
+  app.get('/api/progress', async (): Promise<ProgressInfo> => {
+    if (!progress) return { active: false, total: 0, done: 0, elapsedMs: 0, finished: [] };
+    return {
+      active: progress.endedAt === undefined,
+      kind: progress.kind,
+      total: progress.total,
+      done: progress.finished.length,
+      ...(progress.current ? { current: progress.current } : {}),
+      startedAt: new Date(progress.startedAt).toISOString(),
+      elapsedMs: (progress.endedAt ?? Date.now()) - progress.startedAt,
+      finished: progress.finished,
+    };
+  });
   // ---- Audit ----
   app.post('/api/audit', async (req) => {
     const body = AuditBody.parse(req.body ?? {});
     logger.startRun('audit', now());
     if (platform.warning) logger.log('warn', platform.warning);
-    const results = await runCollectors(collectors, body.collectors, exec, {
-      elevated: options.elevated ?? false,
-    });
+    const cr = collectorRun('audit');
+    const results = await runCollectors(collectors, body.collectors, exec, cr).finally(cr.finish);
     for (const r of results) {
       logger.log(
         r.status === 'ok' ? 'info' : 'warn',
@@ -652,7 +703,8 @@ export function buildServer(options: ServerOptions = {}): FastifyInstance {
     const m = requireManifest();
     const body = VerifyBody.parse(req.body ?? {});
     logger.startRun('verify', now());
-    const results = await runCollectors(collectors, undefined, exec, { elevated: options.elevated ?? false });
+    const cr = collectorRun('verify');
+    const results = await runCollectors(collectors, undefined, exec, cr).finally(cr.finish);
     const target = addSettingsItems(addCompanionItems(classifyPeripherals(results.flatMap((r) => r.items))));
     const checklist: ChecklistState = body.checklist;
     const report = verify(m, target, checklist, getRules());

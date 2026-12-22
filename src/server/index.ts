@@ -18,7 +18,7 @@ function isMain(): boolean {
 
 if (isMain()) {
   const port = Number.parseInt(process.env['LMT_PORT'] ?? '', 10) || DEFAULT_PORT;
-  startServer({ port, manifestPath: process.env['LMT_MANIFEST'] })
+  startServer({ port, manifestPath: process.env['LMT_MANIFEST'], echo: (l) => console.log(l) })
     .then((app) => {
       const addr = app.server.address();
       const shown = typeof addr === 'object' && addr ? addr.port : port;

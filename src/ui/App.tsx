@@ -5,6 +5,7 @@ import { CoverageView } from './views/CoverageView.js';
 import { ItemsView } from './views/ItemsView.js';
 import { OverviewView } from './views/OverviewView.js';
 import { PeripheralsView } from './views/PeripheralsView.js';
+import { ProgressPanel } from './views/ProgressPanel.js';
 import { PlanView } from './views/PlanView.js';
 import { SecretsView } from './views/SecretsView.js';
 import { SettingsDiscoveryView } from './views/SettingsDiscoveryView.js';
@@ -129,6 +130,7 @@ export function App(): JSX.Element {
         <div role="status" aria-live="polite" className="message">
           {message}
         </div>
+        <ProgressPanel busy={busy} />
         {error && (
           <p role="alert" className="banner error">
             {error}

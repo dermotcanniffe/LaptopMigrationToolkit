@@ -60,3 +60,13 @@ describe('runCollectors', () => {
     expect(report[1]?.error).toContain('boom');
   });
 });
+
+describe('runCollectors progress', () => {
+  it('reports a start and a finish for each selected Collector', async () => {
+    const events: string[] = [];
+    await runCollectors([def('a'), def('b'), def('c')], ['a', 'c'], exec, {
+      onProgress: (e) => events.push(`${e.type}:${e.id}:${e.index}/${e.total}`),
+    });
+    expect(events).toEqual(['start:a:1/2', 'finish:a:1/2', 'start:c:2/2', 'finish:c:2/2']);
+  });
+});
